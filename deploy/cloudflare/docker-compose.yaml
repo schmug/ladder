@@ -1,0 +1,56 @@
+# Self-hosted Ladder behind a Cloudflare Tunnel + Cloudflare Access.
+#
+# Ladder is reachable ONLY through Cloudflare's edge: there is no published
+# host port, so the container is unreachable except via the tunnel. Auth is
+# handled by a Cloudflare Access policy (email allowlist), which is why
+# Ladder's own USERPASS is intentionally omitted.
+#
+# Usage:
+#   cp .env.example .env   # then paste your real tunnel token into .env
+#   docker compose up -d
+#
+# See README.md for the full runbook.
+
+services:
+  ladder:
+    image: ghcr.io/everywall/ladder:latest
+    container_name: ladder
+    restart: unless-stopped
+    environment:
+      - PORT=8080
+      - RULESET=https://raw.githubusercontent.com/everywall/ladder-rules/main/ruleset.yaml
+      - LOG_URLS=true
+      # No USERPASS — Cloudflare Access is the auth layer.
+      # Optional defense-in-depth: ALLOWED_DOMAINS=example.com,example.org
+      # If you enable the flaresolverr service below, also set:
+      # - FLARESOLVERR_HOST=http://flaresolverr:8191
+    expose:
+      - "8080"   # internal only — intentionally NOT published to the host
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${TUNNEL_TOKEN}
+    depends_on:
+      - ladder
+
+  # Optional FlareSolverr service for Cloudflare-challenge bypass, mirroring
+  # the top-level docker-compose.yaml. To enable it, uncomment every line
+  # below AND uncomment the FLARESOLVERR_HOST line in the ladder service above.
+  # Like ladder, it is not published to the host — only the ladder container
+  # reaches it over the internal Docker network.
+  #
+  # flaresolverr:
+  #   image: ghcr.io/flaresolverr/flaresolverr:latest
+  #   container_name: flaresolverr
+  #   restart: unless-stopped
+  #   environment:
+  #     - LOG_LEVEL=info
+  #     - LOG_HTML=false
+  #     - CAPTCHA_SOLVER=none
+  #     - TZ=UTC
+  #   expose:
+  #     - "8191"
