@@ -6,3 +6,6 @@ VERSION
 output.css
 
 node_modules
+
+# Cloudflare self-host deploy secret — never commit the real tunnel token
+deploy/cloudflare/.env
